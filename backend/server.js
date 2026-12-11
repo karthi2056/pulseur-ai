@@ -13,7 +13,7 @@ const server = createServer(app);
 
 const io = new Server(server, {
     cors: {
-        origin: process.env.CLIENT_URL,
+        origin: "https://pulseur-ai.vercel.app",
         credentials: true
     }
 });
