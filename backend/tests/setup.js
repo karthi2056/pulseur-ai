@@ -1,11 +1,15 @@
-
 import mongoose from "mongoose";
 import dotenv from "dotenv";
 
 dotenv.config();
 
 export const connectTestDB = async () => {
-    await mongoose.connect(process.env.MONGO_TEST_URI);
+    if (!process.env.MONGO_URL) {
+        throw new Error("MONGO_URL is missing");
+    }
+
+    await mongoose.connect(process.env.MONGO_URL);
+
     console.log("Test database connected");
 };
 
@@ -18,8 +22,5 @@ export const clearTestDB = async () => {
 };
 
 export const closeTestDB = async () => {
-    await mongoose.connection.dropDatabase();
-    await mongoose.disconnect();
-
-    console.log("Test database disconnected");
+    await mongoose.connection.close();
 };
