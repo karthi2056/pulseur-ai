@@ -5,7 +5,7 @@ import Chunk from "../models/Chunk.js";
 import {
     createEmbedding,
     generateAnswer
-} from "../services/geminiService.js";
+} from "../services/groq.js";
 
 // Split PDF text into chunks
 const splitText = (text) => {
