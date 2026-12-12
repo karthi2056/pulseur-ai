@@ -1,14 +1,19 @@
+
 import { PDFParse } from "pdf-parse";
 import mongoose from "mongoose";
+
 import Document from "../models/Document.js";
 import Chunk from "../models/Chunk.js";
+
 import {
     createEmbedding,
     generateAnswer
 } from "../services/groq.js";
 
+
 // Split PDF text into chunks
 const splitText = (text) => {
+
     const words = text.split(/\s+/);
     const chunks = [];
 
@@ -19,11 +24,14 @@ const splitText = (text) => {
     return chunks;
 };
 
+
 // Upload PDF
 export const uploadDocuments = async (req, res) => {
+
     let document;
 
     try {
+
         if (!req.file) {
             return res.status(400).json({
                 message: "Please upload PDF"
@@ -35,6 +43,7 @@ export const uploadDocuments = async (req, res) => {
                 message: "User not Authenticated"
             });
         }
+
 
         // Read PDF
         const parser = new PDFParse({
@@ -57,19 +66,23 @@ export const uploadDocuments = async (req, res) => {
             });
         }
 
+
         // Split PDF text
         const textChunks = splitText(pdfText);
 
-        // Save PDF details
+
+        // Save document
         document = await Document.create({
             userId: req.userId,
             fileName: req.file.originalname
         });
 
+
+        // Generate embeddings and prepare chunks
         const chunkDocuments = [];
 
-        // Generate embeddings
         for (const text of textChunks) {
+
             const embedding = await createEmbedding(
                 text,
                 "RETRIEVAL_DOCUMENT"
@@ -83,7 +96,8 @@ export const uploadDocuments = async (req, res) => {
             });
         }
 
-        // Save chunks in MongoDB
+
+        // Save chunks
         await Chunk.insertMany(chunkDocuments);
 
         return res.status(201).json({
@@ -94,9 +108,12 @@ export const uploadDocuments = async (req, res) => {
         });
 
     } catch (error) {
+
         console.log("Upload Error:", error);
 
+        // Delete incomplete upload
         if (document) {
+
             await Chunk.deleteMany({
                 documentId: document._id
             });
@@ -111,28 +128,38 @@ export const uploadDocuments = async (req, res) => {
     }
 };
 
+
 // Ask question
 export const askQuestion = async (req, res) => {
+
     try {
+
         const { question, documentId } = req.body;
 
+
+        // Check login
         if (!req.userId) {
             return res.status(401).json({
                 message: "User not Authenticated"
             });
         }
 
+
+        // Validate input
         if (!question?.trim() || !documentId) {
             return res.status(400).json({
                 message: "Question and document ID required"
             });
         }
 
+
+        // Validate document ID
         if (!mongoose.isValidObjectId(documentId)) {
             return res.status(400).json({
                 message: "Invalid document ID"
             });
         }
+
 
         // Find user's PDF
         const document = await Document.findOne({
@@ -146,14 +173,17 @@ export const askQuestion = async (req, res) => {
             });
         }
 
+
         // Generate question embedding
         const embedding = await createEmbedding(
             question,
             "RETRIEVAL_QUERY"
         );
 
-        // Search using Atlas Vector Search
+
+        // Search matching chunks using MongoDB
         const chunks = await Chunk.aggregate([
+
             {
                 $vectorSearch: {
                     index: "vector_index",
@@ -161,16 +191,28 @@ export const askQuestion = async (req, res) => {
                     queryVector: embedding,
                     numCandidates: 50,
                     limit: 3,
+
                     filter: {
                         $and: [
-                            { userId: { $eq: req.userId } },
-                            { documentId: { $eq: document._id } }
+                            {
+                                userId: {
+                                    $eq: req.userId
+                                }
+                            },
+                            {
+                                documentId: {
+                                    $eq: document._id
+                                }
+                            }
                         ]
                     }
                 }
             }
+
         ]);
 
+
+        // Check search results
         if (chunks.length === 0) {
             return res.json({
                 question,
@@ -178,11 +220,19 @@ export const askQuestion = async (req, res) => {
             });
         }
 
-        // Prepare context
-        const context = chunks.map(c => c.text).join("\n");
 
-        // Generate Gemini answer
-        const answer = await generateAnswer(question, context);
+        // Prepare context
+        const context = chunks
+            .map((chunk) => chunk.text)
+            .join("\n");
+
+
+        // Generate answer using Groq
+        const answer = await generateAnswer(
+            context,
+            question
+        );
+
 
         return res.status(200).json({
             question,
@@ -190,6 +240,7 @@ export const askQuestion = async (req, res) => {
         });
 
     } catch (error) {
+
         console.log("Question Error:", error);
 
         return res.status(500).json({

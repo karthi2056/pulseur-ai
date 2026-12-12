@@ -1,6 +1,8 @@
+
 import mongoose from "mongoose";
 
 const chunkSchema = new mongoose.Schema({
+
     documentId: {
         type: mongoose.Schema.Types.ObjectId,
         ref: "Document",
@@ -17,7 +19,14 @@ const chunkSchema = new mongoose.Schema({
         required: true
     },
 
-}, { timestamps: true });
+    embedding: {
+        type: [Number],
+        required: true
+    }
+
+}, {
+    timestamps: true
+});
 
 const Chunk = mongoose.model("Chunk", chunkSchema);
 
