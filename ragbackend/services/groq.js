@@ -1,31 +1,47 @@
-import groq from "groq";
+import dotenv from "dotenv";
+import Groq from "groq-sdk";
 
-const client = groq.client({ projectId: "your-project-id", dataset: "your-dataset" });
+dotenv.config();
 
+let groq;
 
-
-const response = await ai.models.embedContent({
-    model:"groq-embedding-1",
-    contents: text,
-
-    config:{
-        taskType: taskType
+const getGroqClient = () => {
+    const apiKey = process.env.GROQ_API_KEY?.trim();
+    if (!apiKey) {
+        throw new Error("GROQ_API_KEY is not configured. Add it to ragbackend/.env to use Groq features.");
     }
-});
-return response.data[0].values;
+
+    if (!groq) {
+        groq = new Groq({ apiKey });
+    }
+
+    return groq;
 };
 
-const response = await ai.models.genrateContent({
-    model:"groq",
-    contents:
-    Answer using only the following document clientInformation,
-    Document:
-    ${context}
-    Question:
-    ${question}
-    If the answer is not available,
-    say "Answer not found i the uploading document",
-});
+export const generateAnswer = async (context, question) => {
+    if (typeof context !== "string" || !context.trim()) {
+        throw new Error("Document context is required");
+    }
+    if (typeof question !== "string" || !question.trim()) {
+        throw new Error("Question is required");
+    }
 
-return response.text;
+    const response = await getGroqClient().chat.completions.create({
+        model: "openai/gpt-oss-20b",
+        messages: [
+            {
+                role: "system",
+                content: "Answer only from the document context provided by the user.",
+            },
+            {
+                role: "user",
+                content: `Document:\n${context}\n\nQuestion:\n${question}\n\nIf the answer is not in the document, say "Answer not found in the uploaded document".`,
+            },
+        ],
+        temperature: 0.2,
+    });
+
+    return response.choices[0]?.message?.content ?? "";
 };
+
+export const answerQuestion = generateAnswer;
